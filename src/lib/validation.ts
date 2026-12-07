@@ -164,6 +164,18 @@ export const invoiceInputSchema = z
       .transform((v) => v.toUpperCase()),
     language_mode: z.enum(["bilingual", "en", "ar"]).default("bilingual"),
     zatca_qr_enabled: z.boolean().default(true),
+    is_headless: z.boolean().default(false),
+    headless_top_mm: z.coerce
+      .number()
+      .min(0, "Top empty space cannot be negative.")
+      .max(150, "Top empty space cannot exceed 150 mm.")
+      .default(40),
+    headless_bottom_mm: z.coerce
+      .number()
+      .min(0, "Bottom empty space cannot be negative.")
+      .max(150, "Bottom empty space cannot exceed 150 mm.")
+      .default(0),
+    quantity_label: z.enum(["units", "hours", "days", "qty"]).default("units"),
     amount_paid: z.coerce.number().min(0).optional(),
     buyer_name_en: optionalTrimmedString(160),
     buyer_name_ar: optionalTrimmedString(160),
@@ -181,6 +193,18 @@ export const invoiceInputSchema = z
       .min(1, "Add at least one line item to the invoice."),
   })
   .superRefine((data, ctx) => {
+    if (
+      data.is_headless &&
+      data.headless_top_mm + data.headless_bottom_mm > 220
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["headless_top_mm"],
+        message:
+          "Combined top and bottom empty space cannot exceed 220 mm on an A4 sheet.",
+      });
+    }
+
     if (data.language_mode === "ar") {
       if (!data.buyer_name_ar) {
         ctx.addIssue({

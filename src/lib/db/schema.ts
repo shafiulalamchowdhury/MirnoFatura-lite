@@ -1,3 +1,5 @@
+import type { QuantityLabelMode } from "@/lib/invoice-math";
+
 export interface Migration {
   version: number;
   name: string;
@@ -143,7 +145,26 @@ export const MIGRATIONS: Migration[] = [
       CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice_id ON invoice_items(invoice_id);
     `,
   },
+  {
+    version: 2,
+    name: "headless_letterhead_spacing",
+    sql: `
+      ALTER TABLE invoices ADD COLUMN is_headless INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE invoices ADD COLUMN headless_top_mm REAL NOT NULL DEFAULT 40;
+      ALTER TABLE invoices ADD COLUMN headless_bottom_mm REAL NOT NULL DEFAULT 0;
+    `,
+  },
+  {
+    version: 3,
+    name: "invoice_quantity_label",
+    sql: `
+      ALTER TABLE invoices ADD COLUMN quantity_label TEXT NOT NULL DEFAULT 'units'
+        CHECK (quantity_label IN ('units', 'hours', 'days', 'qty'));
+    `,
+  },
 ];
+
+export type { QuantityLabelMode };
 
 export type InvoiceType = "standard" | "simplified" | "non_vat" | "quotation";
 export type InvoiceStatus = "draft" | "issued" | "paid" | "partially_paid" | "cancelled";
@@ -214,6 +235,10 @@ export interface InvoiceRow {
   language_mode: LanguageMode;
   zatca_qr_enabled: number;
   zatca_qr_tlv: string | null;
+  is_headless: number;
+  headless_top_mm: number;
+  headless_bottom_mm: number;
+  quantity_label: QuantityLabelMode;
   seller_name_en: string;
   seller_name_ar: string | null;
   seller_vat_number: string | null;

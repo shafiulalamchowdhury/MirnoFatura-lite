@@ -25,9 +25,12 @@ import type { ClientWithProfile } from "@/lib/db/clients";
 import {
   calculateInvoiceTotals,
   formatInvoiceNumber,
-  formatMoney,
   getLocalDateString,
+  getQuantityColumnLabels,
+  QUANTITY_LABEL_OPTIONS,
+  type QuantityLabelMode,
 } from "@/lib/invoice-math";
+import { MoneyAmount } from "@/components/MoneyAmount";
 import { encodeZatcaPhase1Tlv } from "@/lib/zatca";
 import {
   InvoicePreview,
@@ -156,6 +159,18 @@ export function InvoiceBuilder({
       ? existingInvoice.zatca_qr_enabled === 1
       : defaultProfile?.zatca_qr_enabled !== 0
   );
+  const [isHeadless, setIsHeadless] = useState<boolean>(
+    existingInvoice ? existingInvoice.is_headless === 1 : false
+  );
+  const [headlessTopMm, setHeadlessTopMm] = useState<string>(
+    existingInvoice ? String(existingInvoice.headless_top_mm ?? 40) : "40"
+  );
+  const [headlessBottomMm, setHeadlessBottomMm] = useState<string>(
+    existingInvoice ? String(existingInvoice.headless_bottom_mm ?? 0) : "0"
+  );
+  const [quantityLabel, setQuantityLabel] = useState<QuantityLabelMode>(
+    existingInvoice?.quantity_label ?? "units"
+  );
 
   // Buyer fields
   const [buyerNameEn, setBuyerNameEn] = useState(
@@ -238,6 +253,7 @@ export function InvoiceBuilder({
   );
 
   const isNonVat = invoiceType === "non_vat" || invoiceType === "quotation";
+  const qtyLabels = getQuantityColumnLabels(quantityLabel);
   const showEnglishFields =
     languageMode === "en" || languageMode === "bilingual";
   const showArabicFields =
@@ -423,6 +439,15 @@ export function InvoiceBuilder({
     return 0;
   }, [status, amountPaidInput, totals.grand_total]);
 
+  const parsedTopMm = Number.parseFloat(headlessTopMm);
+  const safeHeadlessTopMm = Number.isFinite(parsedTopMm)
+    ? Math.max(0, parsedTopMm)
+    : 0;
+  const parsedBottomMm = Number.parseFloat(headlessBottomMm);
+  const safeHeadlessBottomMm = Number.isFinite(parsedBottomMm)
+    ? Math.max(0, parsedBottomMm)
+    : 0;
+
   const previewData: InvoicePreviewData = useMemo(() => {
     const bankParts: string[] = [];
     if (selectedProfile?.bank_name)
@@ -452,6 +477,10 @@ export function InvoiceBuilder({
       language_mode: languageMode,
       zatca_qr_enabled: zatcaQrEnabled,
       zatca_qr_tlv: zatcaComputation.tlv,
+      is_headless: isHeadless,
+      headless_top_mm: safeHeadlessTopMm,
+      headless_bottom_mm: safeHeadlessBottomMm,
+      quantity_label: quantityLabel,
       seller_name_en: selectedProfile?.name_en ?? "",
       seller_name_ar: selectedProfile?.name_ar ?? null,
       seller_vat_number: selectedProfile?.vat_number ?? null,
@@ -495,6 +524,10 @@ export function InvoiceBuilder({
     languageMode,
     zatcaQrEnabled,
     zatcaComputation.tlv,
+    isHeadless,
+    safeHeadlessTopMm,
+    safeHeadlessBottomMm,
+    quantityLabel,
     buyerNameEn,
     buyerNameAr,
     buyerVat,
@@ -515,6 +548,49 @@ export function InvoiceBuilder({
   const handleSave = async (targetStatus?: InvoiceStatus) => {
     setErrorMessage(null);
     setFieldErrors({});
+
+    if (isHeadless) {
+      if (!Number.isFinite(parsedTopMm) || parsedTopMm < 0 || parsedTopMm > 150) {
+        setFieldErrors({
+          headless_top_mm: ["Top empty space must be between 0 and 150 mm."],
+        });
+        setErrorMessage("Top empty space must be between 0 and 150 mm.");
+        formRef.current
+          ?.querySelector<HTMLElement>('[name="headless_top_mm"]')
+          ?.focus();
+        return;
+      }
+      if (
+        !Number.isFinite(parsedBottomMm) ||
+        parsedBottomMm < 0 ||
+        parsedBottomMm > 150
+      ) {
+        setFieldErrors({
+          headless_bottom_mm: [
+            "Bottom empty space must be between 0 and 150 mm.",
+          ],
+        });
+        setErrorMessage("Bottom empty space must be between 0 and 150 mm.");
+        formRef.current
+          ?.querySelector<HTMLElement>('[name="headless_bottom_mm"]')
+          ?.focus();
+        return;
+      }
+      if (parsedTopMm + parsedBottomMm > 220) {
+        setFieldErrors({
+          headless_top_mm: [
+            "Combined top and bottom empty space cannot exceed 220 mm on an A4 sheet.",
+          ],
+        });
+        setErrorMessage(
+          "Combined top and bottom empty space cannot exceed 220 mm on an A4 sheet."
+        );
+        formRef.current
+          ?.querySelector<HTMLElement>('[name="headless_top_mm"]')
+          ?.focus();
+        return;
+      }
+    }
 
     if (languageMode === "ar") {
       if (!buyerNameAr.trim()) {
@@ -568,6 +644,10 @@ export function InvoiceBuilder({
         currency,
         language_mode: languageMode,
         zatca_qr_enabled: zatcaQrEnabled,
+        is_headless: isHeadless,
+        headless_top_mm: safeHeadlessTopMm,
+        headless_bottom_mm: safeHeadlessBottomMm,
+        quantity_label: quantityLabel,
         amount_paid:
           effectiveStatus === "partially_paid"
             ? Number.parseFloat(amountPaidInput) || 0
@@ -915,6 +995,84 @@ export function InvoiceBuilder({
                 <span>{zatcaComputation.error}</span>
               </p>
             )}
+
+            <div className="rounded-lg border border-black/[0.08] bg-[#faf9f6] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#121417]">
+                  <input
+                    id="inv-headless"
+                    name="is_headless"
+                    type="checkbox"
+                    checked={isHeadless}
+                    onChange={(e) => {
+                      markDirty();
+                      setIsHeadless(e.target.checked);
+                    }}
+                    className="size-3.5"
+                  />
+                  <span>Headless (Pre-printed Letterhead)</span>
+                </label>
+                <span className="text-[11px] text-[#64686e]">
+                  Hides logo, address, CR &amp; VAT header
+                </span>
+              </div>
+
+              {isHeadless && (
+                <div className="mt-3 grid gap-3 border-t border-black/[0.07] pt-3 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="inv-headless-top"
+                      className="text-xs font-medium text-[#121417]"
+                    >
+                      Top Empty Space (mm)
+                    </label>
+                    <input
+                      id="inv-headless-top"
+                      name="headless_top_mm"
+                      type="number"
+                      min={0}
+                      max={150}
+                      step="1"
+                      value={headlessTopMm}
+                      onChange={(e) => {
+                        markDirty();
+                        setHeadlessTopMm(e.target.value);
+                      }}
+                      aria-invalid={Boolean(fieldErrors.headless_top_mm)}
+                      className="min-h-8 rounded-md border border-black/15 bg-white px-2.5 py-1 font-mono text-xs text-[#121417]"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="inv-headless-bottom"
+                      className="text-xs font-medium text-[#121417]"
+                    >
+                      Bottom Empty Space (mm)
+                    </label>
+                    <input
+                      id="inv-headless-bottom"
+                      name="headless_bottom_mm"
+                      type="number"
+                      min={0}
+                      max={150}
+                      step="1"
+                      value={headlessBottomMm}
+                      onChange={(e) => {
+                        markDirty();
+                        setHeadlessBottomMm(e.target.value);
+                      }}
+                      aria-invalid={Boolean(fieldErrors.headless_bottom_mm)}
+                      className="min-h-8 rounded-md border border-black/15 bg-white px-2.5 py-1 font-mono text-xs text-[#121417]"
+                    />
+                  </div>
+
+                  <p className="text-[11px] text-[#64686e] sm:col-span-2">
+                    Kept blank from top/bottom paper edges on print &amp; PDF (enter 0 for standard 14 mm print margin).
+                  </p>
+                </div>
+              )}
+            </div>
           </fieldset>
 
           {/* Section 2: Client / Buyer */}
@@ -1109,18 +1267,45 @@ export function InvoiceBuilder({
 
           {/* Section 3: Compact Spreadsheet Line Items */}
           <fieldset className="space-y-3 p-5 sm:p-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <legend className="text-[11px] font-semibold uppercase tracking-wider text-[#878b92]">
                 Line Items
               </legend>
-              <button
-                type="button"
-                onClick={addItem}
-                className="inline-flex items-center gap-1 rounded-md border border-black/10 bg-[#faf9f6] px-2.5 py-1 text-xs font-medium text-[#121417] hover:bg-[#f0eee9]"
-              >
-                <Plus className="size-3.5" aria-hidden="true" />
-                <span>Add Row</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  role="group"
+                  aria-label="Unit column label"
+                  className="inline-flex rounded-md border border-black/10 bg-[#faf9f6] p-0.5 text-[11px]"
+                >
+                  {(["units", "hours", "days", "qty"] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => {
+                        markDirty();
+                        setQuantityLabel(opt);
+                      }}
+                      aria-pressed={quantityLabel === opt}
+                      className={`rounded px-2 py-0.5 font-medium transition ${
+                        quantityLabel === opt
+                          ? "bg-white text-[#121417] shadow-2xs"
+                          : "text-[#5c6066] hover:text-[#121417]"
+                      }`}
+                    >
+                      {QUANTITY_LABEL_OPTIONS[opt].en}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={addItem}
+                  className="inline-flex items-center gap-1 rounded-md border border-black/10 bg-[#faf9f6] px-2.5 py-1 text-xs font-medium text-[#121417] hover:bg-[#f0eee9]"
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  <span>Add Row</span>
+                </button>
+              </div>
             </div>
 
             <div className="divide-y divide-black/[0.06] overflow-hidden rounded-lg border border-black/[0.09]">
@@ -1132,10 +1317,10 @@ export function InvoiceBuilder({
                     </span>
                     <div className="flex items-center gap-2.5">
                       <span className="font-mono text-xs font-semibold tabular-nums text-[#121417]">
-                        {formatMoney(
-                          totals.items[idx]?.line_total ?? 0,
-                          currency
-                        )}
+                        <MoneyAmount
+                          amount={totals.items[idx]?.line_total ?? 0}
+                          currency={currency}
+                        />
                       </span>
                       {items.length > 1 && (
                         <button
@@ -1190,7 +1375,7 @@ export function InvoiceBuilder({
                         htmlFor={`item-qty-${item.key}`}
                         className="text-[10px] font-medium text-[#64686e]"
                       >
-                        Qty
+                        {qtyLabels.en}
                       </label>
                       <input
                         id={`item-qty-${item.key}`}
@@ -1208,7 +1393,7 @@ export function InvoiceBuilder({
                         htmlFor={`item-price-${item.key}`}
                         className="text-[10px] font-medium text-[#64686e]"
                       >
-                        Unit Price
+                        {qtyLabels.rateEn}
                       </label>
                       <input
                         id={`item-price-${item.key}`}

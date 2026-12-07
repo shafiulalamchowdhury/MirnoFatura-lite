@@ -196,6 +196,56 @@ describe("Profiles, Clients, Invoices, Multi-currency & Backup", async () => {
     assert.equal(dup.invoice.status, "draft");
     assert.equal(dup.invoice.invoice_number, "RYD-0003");
 
+    // Headless letterhead invoice persists, validates combined bounds, and duplicates cleanly
+    const tooTall = invoiceInputSchema.safeParse({
+      profile_id: sarProfile.id,
+      invoice_number: "RYD-BAD",
+      issue_date: "2026-11-26",
+      is_headless: true,
+      headless_top_mm: 130,
+      headless_bottom_mm: 110,
+      buyer_name_en: "Horizon Logistics",
+      items: [{ description_en: "Consulting", quantity: 1, unit_price: 100, vat_rate: 15 }],
+    });
+    assert.equal(tooTall.success, false);
+
+    const headlessInv = createInvoice(
+      invoiceInputSchema.parse({
+        profile_id: sarProfile.id,
+        invoice_number: "RYD-0004",
+        invoice_type: "standard",
+        status: "issued",
+        issue_date: "2026-11-26",
+        currency: "SAR",
+        language_mode: "bilingual",
+        zatca_qr_enabled: true,
+        is_headless: true,
+        headless_top_mm: 48,
+        headless_bottom_mm: 20,
+        quantity_label: "hours",
+        buyer_name_en: "Horizon Logistics",
+        items: [
+          {
+            description_en: "Letterhead Service",
+            quantity: 1,
+            unit_price: 300,
+            discount: 0,
+            vat_rate: 15,
+          },
+        ],
+      })
+    );
+    assert.equal(headlessInv.invoice.is_headless, 1);
+    assert.equal(headlessInv.invoice.headless_top_mm, 48);
+    assert.equal(headlessInv.invoice.headless_bottom_mm, 20);
+    assert.equal(headlessInv.invoice.quantity_label, "hours");
+
+    const headlessDup = duplicateInvoice(headlessInv.invoice.id)!;
+    assert.equal(headlessDup.invoice.is_headless, 1);
+    assert.equal(headlessDup.invoice.headless_top_mm, 48);
+    assert.equal(headlessDup.invoice.headless_bottom_mm, 20);
+    assert.equal(headlessDup.invoice.quantity_label, "hours");
+
     // Archive profile with invoices (delete is blocked, archive works)
     assert.equal(deleteProfile(sarProfile.id).deleted, false);
     setProfileArchived(sarProfile.id, true);
@@ -243,9 +293,12 @@ describe("Profiles, Clients, Invoices, Multi-currency & Backup", async () => {
     deleteClient(client.id);
 
     const restored = restoreBackupBundle(bundle);
-    assert.equal(restored.restoredCounts.invoices, 4);
+    assert.equal(restored.restoredCounts.invoices, 6);
     assert.equal(resolveAssetFilePath(orphanRel), null);
     assert.ok(resolveAssetFilePath(logoRel));
-    assert.equal(listInvoices().length, 4);
+    assert.equal(listInvoices().length, 6);
+    assert.equal(getInvoiceById(headlessInv.invoice.id)!.invoice.is_headless, 1);
+    assert.equal(getInvoiceById(headlessInv.invoice.id)!.invoice.headless_top_mm, 48);
+    assert.equal(getInvoiceById(headlessInv.invoice.id)!.invoice.quantity_label, "hours");
   });
 });

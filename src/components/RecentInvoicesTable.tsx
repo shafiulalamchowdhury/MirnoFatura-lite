@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Copy, Eye, Pencil, QrCode } from "lucide-react";
 import type { InvoiceListItem } from "@/lib/db/invoices";
-import { formatMoney } from "@/lib/invoice-math";
+import { MoneyAmount } from "@/components/MoneyAmount";
 import { PdfDownloadButton } from "@/components/PdfDownloadButton";
 import { StatusDotBadge } from "@/components/StatusDotBadge";
 import { RowActionMenu } from "@/components/RowActionMenu";
@@ -95,8 +95,8 @@ export function RecentInvoicesTable({
                 <td className="px-4 py-3">
                   <StatusDotBadge status={inv.status} />
                 </td>
-                <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-[#121417]">
-                  {formatMoney(inv.grand_total, inv.currency)}
+                <td className="px-4 py-3 text-right font-semibold tabular-nums text-[#121417]">
+                  <MoneyAmount amount={inv.grand_total} currency={inv.currency} />
                 </td>
                 <td className="px-4 py-3 text-right">
                   <div className="inline-flex items-center gap-1">

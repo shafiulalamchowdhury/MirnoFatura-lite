@@ -8,7 +8,7 @@ Private, 100% locally hosted invoicing software for **macOS** and **Windows** wi
 - **Multiple Business Profiles:** Manage multiple companies/branches with logo, stamp/signature, CR & VAT numbers, address, website, bank/IBAN details, default notes, archive support, and automatic per-profile invoice numbering.
 - **Client Directory:** Save recurring customers and quick-fill buyer details when creating invoices (or save a new buyer directly from the invoice builder).
 - **ZATCA Phase 1 QR:** Offline UTF-8 TLV Base64 QR code generation (toggleable per profile and per invoice).
-- **Bilingual or Single-Language Invoices:** Choose **Bilingual (EN + AR)**, **English Only**, or **Arabic Only** per invoice, with bundled offline fonts (`IBM Plex Sans` + `IBM Plex Sans Arabic`) for identical rendering on macOS and Windows.
+- **Bilingual or Single-Language Invoices:** Choose **Bilingual (EN + AR)**, **English Only**, or **Arabic Only** per invoice, with bundled offline fonts (`Inter` + `Noto Sans Arabic`) for identical rendering on macOS and Windows.
 - **A4 PDF Export:** 1-click PDF download and print-ready layout via local Chrome/Edge/Chromium.
 - **Portable Backups:** Export a single `.json` backup (including database records + logos/stamps) to back up or migrate between macOS and Windows.
 
