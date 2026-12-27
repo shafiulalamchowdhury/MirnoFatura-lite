@@ -45,6 +45,14 @@ export default async function InvoiceDetailPage({
                   ZATCA QR
                 </span>
               )}
+              {invoice.is_headless === 1 && (
+                <span className="inline-flex items-center rounded bg-black/[0.06] px-2 py-0.5 font-mono text-[11px] font-medium text-[#121417]">
+                  Headless • {invoice.headless_top_mm} mm top
+                  {invoice.headless_bottom_mm > 0
+                    ? ` / ${invoice.headless_bottom_mm} mm bottom`
+                    : ""}
+                </span>
+              )}
             </div>
             <p className="mt-0.5 text-xs text-[#5c6066]">
               Issued {invoice.issue_date.slice(0, 10)} • {invoice.buyer_name_en}
@@ -60,8 +68,8 @@ export default async function InvoiceDetailPage({
       </div>
 
       {/* Desk surface framing the A4 sheet */}
-      <div className="rounded-2xl bg-[#e9e6de] p-4 sm:p-8">
-        <div className="mx-auto max-w-[780px]">
+      <div className="rounded-2xl bg-[#e9e6de] p-4 sm:p-8 print:rounded-none print:bg-transparent print:p-0">
+        <div className="mx-auto max-w-[780px] print:max-w-none">
           <InvoicePreview
             data={{
               invoice_number: invoice.invoice_number,
@@ -73,6 +81,10 @@ export default async function InvoiceDetailPage({
               language_mode: invoice.language_mode,
               zatca_qr_enabled: invoice.zatca_qr_enabled === 1,
               zatca_qr_tlv: invoice.zatca_qr_tlv,
+              is_headless: invoice.is_headless === 1,
+              headless_top_mm: invoice.headless_top_mm,
+              headless_bottom_mm: invoice.headless_bottom_mm,
+              quantity_label: invoice.quantity_label,
               seller_name_en: invoice.seller_name_en,
               seller_name_ar: invoice.seller_name_ar,
               seller_vat_number: invoice.seller_vat_number,

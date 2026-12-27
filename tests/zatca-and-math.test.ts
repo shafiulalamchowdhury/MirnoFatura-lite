@@ -4,9 +4,13 @@ import { encodeZatcaPhase1Tlv, decodeZatcaPhase1Tlv } from "../src/lib/zatca";
 import {
   calculateInvoiceTotals,
   formatInvoiceNumber,
+  formatMoneyNumber,
   getLocalDateString,
+  getQuantityColumnLabels,
+  resolveInvoicePageMarginsMm,
   roundMoney,
 } from "../src/lib/invoice-math";
+import { isSaudiRiyal, renderMoneyHtml } from "../src/lib/currency";
 
 describe("ZATCA Phase 1 TLV encoding", () => {
   it("matches the official ZATCA Phase 1 Base64 test vector", () => {
@@ -78,5 +82,61 @@ describe("Invoice math & formatting", () => {
     assert.equal(formatInvoiceNumber("ACME", 7), "ACME-0007");
     assert.equal(roundMoney(1.005), 1.01);
     assert.match(getLocalDateString(new Date(2026, 10, 26, 0, 30)), /^2026-11-26$/);
+  });
+
+  it("resolves @page margins for standard vs headless letterhead sheets", () => {
+    assert.deepEqual(resolveInvoicePageMarginsMm(false, 50, 25), {
+      top: 14,
+      bottom: 14,
+      sides: 14,
+    });
+    assert.deepEqual(resolveInvoicePageMarginsMm(true, 45, 0), {
+      top: 45,
+      bottom: 14,
+      sides: 14,
+    });
+    assert.deepEqual(resolveInvoicePageMarginsMm(true, 35, 22), {
+      top: 35,
+      bottom: 22,
+      sides: 14,
+    });
+    assert.deepEqual(resolveInvoicePageMarginsMm(true, 0, 0), {
+      top: 14,
+      bottom: 14,
+      sides: 14,
+    });
+  });
+
+  it("returns localized bilingual labels for units, hours, days, and qty", () => {
+    assert.equal(getQuantityColumnLabels(undefined).en, "Units");
+    assert.equal(getQuantityColumnLabels("units").ar, "الوحدات");
+    assert.deepEqual(getQuantityColumnLabels("hours"), {
+      en: "Hours",
+      ar: "الساعات",
+      rateEn: "Rate",
+      rateAr: "السعر",
+    });
+    assert.equal(getQuantityColumnLabels("days").en, "Days");
+    assert.equal(getQuantityColumnLabels("days").rateEn, "Rate");
+    assert.equal(getQuantityColumnLabels("qty").en, "Qty");
+  });
+
+  it("renders official Saudi Riyal SVG for SAR and keeps code for other currencies", () => {
+    assert.equal(isSaudiRiyal("sar"), true);
+    assert.equal(isSaudiRiyal("USD"), false);
+    assert.equal(formatMoneyNumber(2000), "2,000.00");
+
+    const sarHtml = renderMoneyHtml(2000, "SAR");
+    assert.ok(sarHtml.includes('class="sar-symbol"'));
+    assert.ok(sarHtml.includes('dir="ltr"'));
+    assert.ok(sarHtml.includes("2,000.00"));
+    assert.ok(!sarHtml.includes("SAR 2,000.00"));
+
+    const negSarHtml = renderMoneyHtml(50, "SAR", true);
+    assert.ok(negSarHtml.includes('-<svg class="sar-symbol"'));
+
+    const usdHtml = renderMoneyHtml(500, "USD");
+    assert.ok(usdHtml.includes("USD 500.00"));
+    assert.ok(!usdHtml.includes("sar-symbol"));
   });
 });

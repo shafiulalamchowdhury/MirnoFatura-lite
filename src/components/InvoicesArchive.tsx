@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import type { InvoiceListItem } from "@/lib/db/invoices";
 import type { InvoiceStatus, ProfileRow } from "@/lib/db/schema";
-import { formatMoney, roundMoney } from "@/lib/invoice-math";
+import { roundMoney } from "@/lib/invoice-math";
+import { CurrencyBadge, MoneyAmount } from "@/components/MoneyAmount";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { PdfDownloadButton } from "@/components/PdfDownloadButton";
 import { StatusDotBadge } from "@/components/StatusDotBadge";
@@ -370,26 +371,32 @@ export function InvoicesArchive({
             >
               <div className="px-4 py-3">
                 <p className="text-[11px] font-medium text-[#64686e]">
-                  Invoiced ({summary.currency})
+                  Invoiced (<CurrencyBadge currency={summary.currency} />)
                 </p>
-                <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#121417]">
-                  {formatMoney(summary.total, summary.currency)}
+                <p className="mt-0.5 text-base font-semibold tabular-nums text-[#121417]">
+                  <MoneyAmount
+                    amount={summary.total}
+                    currency={summary.currency}
+                  />
                 </p>
               </div>
               <div className="px-4 py-3">
                 <p className="text-[11px] font-medium text-[#64686e]">
                   VAT Collected
                 </p>
-                <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#121417]">
-                  {formatMoney(summary.vat, summary.currency)}
+                <p className="mt-0.5 text-base font-semibold tabular-nums text-[#121417]">
+                  <MoneyAmount amount={summary.vat} currency={summary.currency} />
                 </p>
               </div>
               <div className="px-4 py-3">
                 <p className="text-[11px] font-medium text-[#64686e]">
                   Outstanding
                 </p>
-                <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#92400e]">
-                  {formatMoney(summary.unpaid, summary.currency)}
+                <p className="mt-0.5 text-base font-semibold tabular-nums text-[#92400e]">
+                  <MoneyAmount
+                    amount={summary.unpaid}
+                    currency={summary.currency}
+                  />
                 </p>
               </div>
             </div>
@@ -476,12 +483,21 @@ export function InvoicesArchive({
                     <td className="px-4 py-3 align-top">
                       <StatusDotBadge status={inv.status} />
                     </td>
-                    <td className="px-4 py-3 text-right align-top font-mono font-semibold tabular-nums text-[#121417]">
-                      <div>{formatMoney(inv.grand_total, inv.currency)}</div>
+                    <td className="px-4 py-3 text-right align-top font-semibold tabular-nums text-[#121417]">
+                      <div>
+                        <MoneyAmount
+                          amount={inv.grand_total}
+                          currency={inv.currency}
+                        />
+                      </div>
                       {inv.status === "partially_paid" &&
                         inv.amount_paid > 0 && (
                           <div className="text-[11px] font-normal text-[#64686e]">
-                            Paid {formatMoney(inv.amount_paid, inv.currency)}
+                            Paid{" "}
+                            <MoneyAmount
+                              amount={inv.amount_paid}
+                              currency={inv.currency}
+                            />
                           </div>
                         )}
                     </td>

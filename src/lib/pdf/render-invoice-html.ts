@@ -4,7 +4,11 @@ import QRCode from "qrcode";
 import type { InvoiceDetail } from "@/lib/db/invoices";
 import type { InvoiceType, LanguageMode } from "@/lib/db/schema";
 import { getMimeTypeForPath, resolveAssetFilePath } from "@/lib/storage";
-import { formatMoney } from "@/lib/invoice-math";
+import {
+  getQuantityColumnLabels,
+  resolveInvoicePageMarginsMm,
+} from "@/lib/invoice-math";
+import { renderCurrencyLabelHtml, renderMoneyHtml } from "@/lib/currency";
 
 const TITLES: Record<InvoiceType, { en: string; ar: string }> = {
   standard: { en: "Tax Invoice", ar: "فاتورة ضريبية" },
@@ -22,48 +26,51 @@ function getEmbeddedFontCss(): string {
     family: string;
     weight: number;
     relPath: string;
+    unicodeRange?: string;
   }> = [
     {
-      family: "IBM Plex Sans",
+      family: "Inter",
       weight: 400,
-      relPath:
-        "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2",
+      relPath: "node_modules/@fontsource/inter/files/inter-latin-400-normal.woff2",
     },
     {
-      family: "IBM Plex Sans",
+      family: "Inter",
       weight: 500,
-      relPath:
-        "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2",
+      relPath: "node_modules/@fontsource/inter/files/inter-latin-500-normal.woff2",
     },
     {
-      family: "IBM Plex Sans",
+      family: "Inter",
       weight: 600,
-      relPath:
-        "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2",
+      relPath: "node_modules/@fontsource/inter/files/inter-latin-600-normal.woff2",
     },
     {
-      family: "IBM Plex Sans",
+      family: "Inter",
       weight: 700,
-      relPath:
-        "node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-700-normal.woff2",
+      relPath: "node_modules/@fontsource/inter/files/inter-latin-700-normal.woff2",
     },
     {
-      family: "IBM Plex Sans Arabic",
+      family: "Noto Sans Arabic",
       weight: 400,
       relPath:
-        "node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2",
+        "node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-400-normal.woff2",
+      unicodeRange:
+        "U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC",
     },
     {
-      family: "IBM Plex Sans Arabic",
+      family: "Noto Sans Arabic",
       weight: 600,
       relPath:
-        "node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-600-normal.woff2",
+        "node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-600-normal.woff2",
+      unicodeRange:
+        "U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC",
     },
     {
-      family: "IBM Plex Sans Arabic",
+      family: "Noto Sans Arabic",
       weight: 700,
       relPath:
-        "node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-700-normal.woff2",
+        "node_modules/@fontsource/noto-sans-arabic/files/noto-sans-arabic-arabic-700-normal.woff2",
+      unicodeRange:
+        "U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC",
     },
   ];
 
@@ -79,6 +86,7 @@ function getEmbeddedFontCss(): string {
           font-weight: ${font.weight};
           font-display: swap;
           src: url("data:font/woff2;base64,${b64}") format("woff2");
+          ${font.unicodeRange ? `unicode-range: ${font.unicodeRange};` : ""}
         }
       `);
     }
@@ -129,8 +137,16 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
     invoice.invoice_type === "standard" ||
     invoice.invoice_type === "simplified";
   const showDiscountCol = invoice.discount_total > 0;
+  const isHeadless = invoice.is_headless === 1;
+  const marginsMm = resolveInvoicePageMarginsMm(
+    isHeadless,
+    invoice.headless_top_mm,
+    invoice.headless_bottom_mm
+  );
 
-  const logoDataUri = assetToDataUri(invoice.seller_logo_path);
+  const logoDataUri = isHeadless
+    ? null
+    : assetToDataUri(invoice.seller_logo_path);
   const stampDataUri = assetToDataUri(invoice.seller_stamp_path);
 
   let qrDataUri: string | null = null;
@@ -144,6 +160,7 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
   }
 
   const titleObj = TITLES[invoice.invoice_type] ?? TITLES.standard;
+  const qtyLabels = getQuantityColumnLabels(invoice.quantity_label);
   const fontCss = getEmbeddedFontCss();
 
   const itemRowsHtml = items
@@ -190,7 +207,7 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
 
     @page {
       size: A4;
-      margin: 14mm;
+      margin: ${marginsMm.top}mm ${marginsMm.sides}mm ${marginsMm.bottom}mm ${marginsMm.sides}mm;
     }
 
     * {
@@ -201,8 +218,8 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
 
     body {
       font-family:
-        "IBM Plex Sans",
-        "IBM Plex Sans Arabic",
+        "Inter",
+        "Noto Sans Arabic",
         -apple-system,
         BlinkMacSystemFont,
         "Segoe UI",
@@ -217,9 +234,28 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
       print-color-adjust: exact;
     }
 
-    .mono {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    .tnum {
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    .money-val {
+      display: inline-block;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    .sar-symbol {
+      display: inline-block;
+      width: 0.895em;
+      height: 1em;
+      vertical-align: -0.12em;
+      margin-inline-end: 0.28em;
+    }
+
+    .meta-v .sar-symbol {
+      margin-inline-end: 0;
     }
 
     .ar-sub {
@@ -241,6 +277,16 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
       gap: 24px;
       padding-bottom: 18px;
       border-bottom: 1.5px solid #121417;
+    }
+
+    .header-headless {
+      align-items: flex-end;
+      padding-bottom: 14px;
+    }
+
+    .title-block-headless {
+      text-align: start;
+      min-width: 0;
     }
 
     .seller-block {
@@ -309,11 +355,12 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
       border-radius: 6px;
       padding: 5px;
       background: #ffffff;
+      flex-shrink: 0;
     }
 
     .qr-box img {
-      width: 92px;
-      height: 92px;
+      width: 108px;
+      height: 108px;
       display: block;
     }
 
@@ -395,33 +442,41 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
     }
 
     .items-table thead tr {
-      background: #f7f6f2;
-      border-top: 1px solid rgba(18, 20, 23, 0.14);
-      border-bottom: 1.5px solid #121417;
+      background: #14171a;
+      color: #ffffff;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
 
     .items-table th {
-      padding: 8px 8px;
+      padding: 9px 8px;
       font-weight: 600;
-      text-align: start;
-      color: #121417;
-      font-size: 10.5px;
-      vertical-align: bottom;
+      text-align: center;
+      color: #ffffff;
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      vertical-align: middle;
     }
 
     .th-ar {
       font-size: 10px;
       font-weight: 500;
-      color: #5c6066;
-      margin-top: 1px;
+      color: rgba(255, 255, 255, 0.74);
+      text-transform: none;
+      letter-spacing: 0;
+      margin-top: 2px;
     }
 
     .items-table th.num,
     .items-table td.num {
-      text-align: end;
       white-space: nowrap;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    .items-table td.num {
+      text-align: end;
     }
 
     .items-table td {
@@ -434,9 +489,14 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
       break-inside: avoid;
     }
 
-    .col-num {
-      width: 26px;
+    .items-table th.col-num {
+      width: 32px;
+    }
+
+    .items-table td.col-num {
+      width: 32px;
       color: #878b92;
+      text-align: center;
     }
 
     .item-desc-en {
@@ -461,9 +521,15 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
 
     .totals-wrap {
       display: flex;
-      justify-content: flex-end;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
       margin-top: 18px;
       break-inside: avoid;
+    }
+
+    .totals-wrap-end {
+      justify-content: flex-end;
     }
 
     .totals-table {
@@ -483,8 +549,8 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
     .totals-table td.t-val {
       text-align: end;
       font-weight: 600;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
       color: #121417;
     }
 
@@ -539,27 +605,40 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
   </style>
 </head>
 <body>
-  <header class="header">
-    <div class="seller-block">
-      ${logoDataUri ? `<img class="seller-logo" src="${logoDataUri}" alt="Logo" />` : ""}
-      ${showEn ? `<div class="seller-name-en">${escapeHtml(invoice.seller_name_en)}</div>` : ""}
-      ${showAr && invoice.seller_name_ar ? `<div class="seller-name-ar" dir="rtl">${escapeHtml(invoice.seller_name_ar)}</div>` : ""}
-      <div class="seller-meta">
-        ${showEn && invoice.seller_address_en ? `<p>${escapeHtml(invoice.seller_address_en)}</p>` : ""}
-        ${showAr && invoice.seller_address_ar ? `<p dir="rtl">${escapeHtml(invoice.seller_address_ar)}</p>` : ""}
-        ${invoice.seller_cr_number ? `<p>${renderBilingualInline(mode, "CR", "السجل التجاري")}: <span class="mono">${escapeHtml(invoice.seller_cr_number)}</span></p>` : ""}
-        ${invoice.seller_vat_number ? `<p>${renderBilingualInline(mode, "VAT No.", "الرقم الضريبي")}: <span class="mono">${escapeHtml(invoice.seller_vat_number)}</span></p>` : ""}
-      </div>
-    </div>
+  ${
+    isHeadless
+      ? `<header class="header header-headless">
+          <div class="title-block-headless">
+            ${showEn ? `<div class="doc-title-en">${titleObj.en}</div>` : ""}
+            ${showAr ? `<div class="doc-title-ar" dir="rtl">${titleObj.ar}</div>` : ""}
+          </div>
+        </header>`
+      : `<header class="header">
+          <div class="seller-block">
+            ${
+              logoDataUri
+                ? `<img class="seller-logo" src="${logoDataUri}" alt="${escapeHtml(invoice.seller_name_en || "Logo")}" />`
+                : `<div>
+                    ${showEn ? `<div class="seller-name-en">${escapeHtml(invoice.seller_name_en)}</div>` : ""}
+                    ${showAr && invoice.seller_name_ar ? `<div class="seller-name-ar" dir="rtl">${escapeHtml(invoice.seller_name_ar)}</div>` : ""}
+                  </div>`
+            }
+            <div class="seller-meta">
+              ${showEn && invoice.seller_address_en ? `<p>${escapeHtml(invoice.seller_address_en)}</p>` : ""}
+              ${showAr && invoice.seller_address_ar ? `<p dir="rtl">${escapeHtml(invoice.seller_address_ar)}</p>` : ""}
+              ${invoice.seller_cr_number ? `<p>${renderBilingualInline(mode, "CR", "السجل التجاري")}: <span class="tnum">${escapeHtml(invoice.seller_cr_number)}</span></p>` : ""}
+              ${invoice.seller_vat_number ? `<p>${renderBilingualInline(mode, "VAT No.", "الرقم الضريبي")}: <span class="tnum">${escapeHtml(invoice.seller_vat_number)}</span></p>` : ""}
+            </div>
+          </div>
 
-    <div class="title-qr-block">
-      <div>
-        ${showEn ? `<div class="doc-title-en">${titleObj.en}</div>` : ""}
-        ${showAr ? `<div class="doc-title-ar" dir="rtl">${titleObj.ar}</div>` : ""}
-      </div>
-      ${qrDataUri ? `<div class="qr-box"><img src="${qrDataUri}" alt="ZATCA Phase 1 QR" /></div>` : ""}
-    </div>
-  </header>
+          <div class="title-qr-block">
+            <div>
+              ${showEn ? `<div class="doc-title-en">${titleObj.en}</div>` : ""}
+              ${showAr ? `<div class="doc-title-ar" dir="rtl">${titleObj.ar}</div>` : ""}
+            </div>
+          </div>
+        </header>`
+  }
 
   <section class="info-grid">
     <div class="box box-muted">
@@ -571,8 +650,8 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
       ${showAr && invoice.buyer_name_ar ? `<div class="buyer-name-ar" dir="rtl">${escapeHtml(invoice.buyer_name_ar)}</div>` : ""}
       ${showEn && invoice.buyer_address_en ? `<div class="buyer-detail">${escapeHtml(invoice.buyer_address_en)}</div>` : ""}
       ${showAr && invoice.buyer_address_ar ? `<div class="buyer-detail" dir="rtl">${escapeHtml(invoice.buyer_address_ar)}</div>` : ""}
-      ${invoice.buyer_cr_number ? `<div class="buyer-detail">${renderBilingualInline(mode, "CR", "السجل التجاري")}: <span class="mono">${escapeHtml(invoice.buyer_cr_number)}</span></div>` : ""}
-      ${invoice.buyer_vat_number ? `<div class="buyer-detail">${renderBilingualInline(mode, "VAT No.", "الرقم الضريبي")}: <span class="mono">${escapeHtml(invoice.buyer_vat_number)}</span></div>` : ""}
+      ${invoice.buyer_cr_number ? `<div class="buyer-detail">${renderBilingualInline(mode, "CR", "السجل التجاري")}: <span class="tnum">${escapeHtml(invoice.buyer_cr_number)}</span></div>` : ""}
+      ${invoice.buyer_vat_number ? `<div class="buyer-detail">${renderBilingualInline(mode, "VAT No.", "الرقم الضريبي")}: <span class="tnum">${escapeHtml(invoice.buyer_vat_number)}</span></div>` : ""}
       ${
         invoice.buyer_email || invoice.buyer_phone
           ? `<div class="buyer-detail">${escapeHtml([invoice.buyer_email, invoice.buyer_phone].filter(Boolean).join(" • "))}</div>`
@@ -584,23 +663,23 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
       <table class="meta-table">
         <tr>
           <td class="meta-k">${renderBilingualInline(mode, "Invoice #", "رقم الفاتورة")}</td>
-          <td class="meta-v mono">${escapeHtml(invoice.invoice_number)}</td>
+          <td class="meta-v tnum">${escapeHtml(invoice.invoice_number)}</td>
         </tr>
         <tr>
           <td class="meta-k">${renderBilingualInline(mode, "Issue Date", "تاريخ الإصدار")}</td>
-          <td class="meta-v mono">${escapeHtml(invoice.issue_date.slice(0, 10))}</td>
+          <td class="meta-v tnum">${escapeHtml(invoice.issue_date.slice(0, 10))}</td>
         </tr>
         ${
           invoice.due_date
             ? `<tr>
                 <td class="meta-k">${renderBilingualInline(mode, "Due Date", "تاريخ الاستحقاق")}</td>
-                <td class="meta-v mono">${escapeHtml(invoice.due_date.slice(0, 10))}</td>
+                <td class="meta-v tnum">${escapeHtml(invoice.due_date.slice(0, 10))}</td>
               </tr>`
             : ""
         }
         <tr>
           <td class="meta-k">${renderBilingualInline(mode, "Currency", "العملة")}</td>
-          <td class="meta-v mono">${escapeHtml(invoice.currency)}</td>
+          <td class="meta-v">${renderCurrencyLabelHtml(invoice.currency)}</td>
         </tr>
       </table>
     </div>
@@ -611,8 +690,8 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
       <tr>
         <th class="col-num">#</th>
         <th>${renderColHeader(mode, "Description", "الوصف")}</th>
-        <th class="num">${renderColHeader(mode, "Qty", "الكمية")}</th>
-        <th class="num">${renderColHeader(mode, "Unit Price", "سعر الوحدة")}</th>
+        <th class="num">${renderColHeader(mode, qtyLabels.en, qtyLabels.ar)}</th>
+        <th class="num">${renderColHeader(mode, qtyLabels.rateEn, qtyLabels.rateAr)}</th>
         ${showDiscountCol ? `<th class="num">${renderColHeader(mode, "Discount", "الخصم")}</th>` : ""}
         ${isVatInvoice ? `<th class="num">${renderColHeader(mode, "VAT", "الضريبة")}</th>` : ""}
         <th class="num">${renderColHeader(mode, "Total", "الإجمالي")}</th>
@@ -623,17 +702,18 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
     </tbody>
   </table>
 
-  <div class="totals-wrap">
+  <section class="totals-wrap${qrDataUri ? "" : " totals-wrap-end"}">
+    ${qrDataUri ? `<div class="qr-box"><img src="${qrDataUri}" alt="ZATCA Phase 1 QR" /></div>` : ""}
     <table class="totals-table">
       <tr>
         <td class="t-label">${renderBilingualInline(mode, "Subtotal", "المجموع الفرعي")}</td>
-        <td class="t-val">${escapeHtml(formatMoney(invoice.subtotal, invoice.currency))}</td>
+        <td class="t-val">${renderMoneyHtml(invoice.subtotal, invoice.currency)}</td>
       </tr>
       ${
         invoice.discount_total > 0
           ? `<tr>
               <td class="t-label">${renderBilingualInline(mode, "Discount", "الخصم")}</td>
-              <td class="t-val">-${escapeHtml(formatMoney(invoice.discount_total, invoice.currency))}</td>
+              <td class="t-val">${renderMoneyHtml(invoice.discount_total, invoice.currency, true)}</td>
             </tr>`
           : ""
       }
@@ -641,28 +721,28 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
         isVatInvoice
           ? `<tr>
               <td class="t-label">${renderBilingualInline(mode, "Total VAT", "إجمالي الضريبة")}</td>
-              <td class="t-val">${escapeHtml(formatMoney(invoice.vat_total, invoice.currency))}</td>
+              <td class="t-val">${renderMoneyHtml(invoice.vat_total, invoice.currency)}</td>
             </tr>`
           : ""
       }
       <tr class="grand-row">
         <td>${renderBilingualInline(mode, "Grand Total", "الإجمالي المستحق")}</td>
-        <td class="t-val">${escapeHtml(formatMoney(invoice.grand_total, invoice.currency))}</td>
+        <td class="t-val">${renderMoneyHtml(invoice.grand_total, invoice.currency)}</td>
       </tr>
       ${
         invoice.status === "partially_paid" && invoice.amount_paid > 0
           ? `<tr class="paid-row">
               <td class="t-label">${renderBilingualInline(mode, "Amount Paid", "المبلغ المدفوع")}</td>
-              <td class="t-val">${escapeHtml(formatMoney(invoice.amount_paid, invoice.currency))}</td>
+              <td class="t-val">${renderMoneyHtml(invoice.amount_paid, invoice.currency)}</td>
             </tr>
             <tr class="paid-row">
               <td class="t-label"><strong>${renderBilingualInline(mode, "Balance Due", "المبلغ المتبقي")}</strong></td>
-              <td class="t-val">${escapeHtml(formatMoney(balanceDue, invoice.currency))}</td>
+              <td class="t-val">${renderMoneyHtml(balanceDue, invoice.currency)}</td>
             </tr>`
           : ""
       }
     </table>
-  </div>
+  </section>
 
   ${
     invoice.seller_bank_details ||
@@ -675,7 +755,7 @@ export async function renderInvoiceHtml(detail: InvoiceDetail): Promise<string> 
             ${
               invoice.seller_bank_details
                 ? `<div class="footer-heading">${renderBilingualInline(mode, "Bank Details", "البيانات البنكية")}</div>
-                   <p class="mono">${escapeHtml(invoice.seller_bank_details)}</p>`
+                   <p>${escapeHtml(invoice.seller_bank_details)}</p>`
                 : ""
             }
             ${

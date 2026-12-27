@@ -6,7 +6,7 @@ import {
   listInvoices,
 } from "@/lib/db/invoices";
 import { getActiveProfileId } from "@/lib/active-profile";
-import { formatMoney } from "@/lib/invoice-math";
+import { CurrencyBadge, MoneyAmount } from "@/components/MoneyAmount";
 import { RecentInvoicesTable } from "@/components/RecentInvoicesTable";
 
 export const dynamic = "force-dynamic";
@@ -99,7 +99,7 @@ export default async function DashboardPage({
               >
                 {currencySummaries.length > 1 && (
                   <div className="border-b border-black/[0.06] bg-[#faf9f6] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#5c6066]">
-                    {stats.currency}
+                    <CurrencyBadge currency={stats.currency} />
                   </div>
                 )}
                 <div className="grid divide-y divide-black/[0.07] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
@@ -107,32 +107,44 @@ export default async function DashboardPage({
                     <p className="text-xs font-medium text-[#64686e]">
                       Invoiced
                     </p>
-                    <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums tracking-tight text-[#121417]">
-                      {formatMoney(stats.totalInvoiced, stats.currency)}
+                    <p className="mt-1.5 text-xl font-semibold tabular-nums tracking-tight text-[#121417]">
+                      <MoneyAmount
+                        amount={stats.totalInvoiced}
+                        currency={stats.currency}
+                      />
                     </p>
                   </div>
                   <div className="px-5 py-4">
                     <p className="text-xs font-medium text-[#64686e]">
                       Collected
                     </p>
-                    <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums tracking-tight text-[#166534]">
-                      {formatMoney(stats.totalPaid, stats.currency)}
+                    <p className="mt-1.5 text-xl font-semibold tabular-nums tracking-tight text-[#166534]">
+                      <MoneyAmount
+                        amount={stats.totalPaid}
+                        currency={stats.currency}
+                      />
                     </p>
                   </div>
                   <div className="px-5 py-4">
                     <p className="text-xs font-medium text-[#64686e]">
                       Outstanding
                     </p>
-                    <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums tracking-tight text-[#92400e]">
-                      {formatMoney(stats.totalUnpaid, stats.currency)}
+                    <p className="mt-1.5 text-xl font-semibold tabular-nums tracking-tight text-[#92400e]">
+                      <MoneyAmount
+                        amount={stats.totalUnpaid}
+                        currency={stats.currency}
+                      />
                     </p>
                   </div>
                   <div className="px-5 py-4">
                     <p className="text-xs font-medium text-[#64686e]">
                       VAT Total
                     </p>
-                    <p className="mt-1.5 font-mono text-xl font-semibold tabular-nums tracking-tight text-[#121417]">
-                      {formatMoney(stats.totalVat, stats.currency)}
+                    <p className="mt-1.5 text-xl font-semibold tabular-nums tracking-tight text-[#121417]">
+                      <MoneyAmount
+                        amount={stats.totalVat}
+                        currency={stats.currency}
+                      />
                     </p>
                   </div>
                 </div>
